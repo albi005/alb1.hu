@@ -2,7 +2,7 @@
   description = "alb1.hu personal website (.NET 10 Blazor Server)";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
   };
 
   outputs =
