@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.Net.Http.Headers;
 
 namespace Hello.Ivoviz;
@@ -18,11 +19,23 @@ public static class IvovizEndpoints
 
     public static WebApplication MapIvovizEndpoints(this WebApplication app)
     {
+        (byte[] Bytes, EntityTagHeaderValue ETag) LoadIndex(IWebHostEnvironment env)
+        {
+            var path = Path.Combine(env.WebRootPath, "ivoviz", "index.html");
+            var bytes = File.ReadAllBytes(path);
+            var hash = Convert.ToHexStringLower(SHA256.HashData(bytes))[..16];
+            return (bytes, new EntityTagHeaderValue($"\"{hash}\""));
+        }
+
+        // Nix store files all share mtime 1970-01-01T00:00:01Z, which causes Results.File(path)
+        // to answer If-Modified-Since with 304 forever across deploys. Use a content ETag instead.
+        var cachedIndex = app.Environment.IsDevelopment() ? null : new Lazy<(byte[] Bytes, EntityTagHeaderValue ETag)>(() => LoadIndex(app.Environment));
+
         app.MapGet("/ivoviz", (IWebHostEnvironment env, HttpContext ctx) =>
         {
+            var (bytes, etag) = cachedIndex is not null ? cachedIndex.Value : LoadIndex(env);
             ctx.Response.Headers[HeaderNames.CacheControl] = "no-cache";
-            var path = Path.Combine(env.WebRootPath, "ivoviz", "index.html");
-            return Results.File(path, "text/html; charset=utf-8");
+            return Results.File(bytes, "text/html; charset=utf-8", lastModified: null, entityTag: etag);
         });
 
         var api = app.MapGroup("/api/ivoviz");
