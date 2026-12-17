@@ -1,5 +1,6 @@
 using Blazored.LocalStorage;
 using Hello.Components;
+using Hello.Ivoviz;
 using Microsoft.AspNetCore.HttpLogging;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.FileProviders;
@@ -15,6 +16,7 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 builder.Services.AddBlazoredLocalStorage();
 builder.Services.AddHealthChecks();
+builder.Services.AddIvoviz();
 
 // OpenTelemetry: logs, metrics and traces.
 //     Automatically sends everything to the endpoint specified by the OTEL_EXPORTER_OTLP_ENDPOINT env var
@@ -122,6 +124,7 @@ app.Use((context, next) =>
 });
 
 app.MapHealthChecks("/healthz");
+app.MapIvovizEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

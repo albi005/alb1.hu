@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Magyarországi települések ivóvízminősége — alb1.hu</title>
+<meta name="description" content="Magyarországi települések ivóvízminőségi adatai az NNGYK (HUMVI) adatbázisa alapján.">
+<link rel="icon" href="/favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/ivoviz/ivoviz.css">
+</head>
+<body>
+<header class="header">
+  <div class="container header-inner">
+    <div class="header-title">
+      <div class="breadcrumb"><a href="/">alb1.hu</a> <span>/</span> <span>ivoviz</span></div>
+      <h1>Magyarországi települések ivóvízminősége</h1>
+      <div class="subtitle" id="headerSubtitle">Forrás: Országos ivóvízminőségi adatbázis (HUMVI) &mdash; NNGYK</div>
+    </div>
+    <div class="header-actions">
+      <label class="year-select-wrap" for="yearSelect">
+        <span class="year-label">Év</span>
+        <select id="yearSelect" class="year-select" disabled>
+          <option>Betöltés…</option>
+        </select>
+      </label>
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="Téma váltása">
+        <span id="themeIcon">🌙</span> <span id="themeText">Sötét mód</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+  <div id="errorBanner" class="error-banner" role="alert" hidden></div>
+  <div id="loadingState" class="page-loader" role="status">
+    <div class="spinner"></div>
+    <span>Ivóvízminőségi adatok betöltése…</span>
+  </div>
+
+  <div id="appContent" hidden>
+    <div class="stats" id="statsContainer"></div>
+
+    <div class="chart-section">
+      <div class="chart-card">
+        <h3>Megoszlás</h3>
+        <div id="barChart" class="bar-chart"></div>
+      </div>
+      <div class="chart-card">
+        <h3>Összesítés</h3>
+        <div class="pie-wrap">
+          <div class="pie" id="pieChart"></div>
+          <div class="pie-legend" id="pieLegend"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="search-wrap">
+        <span class="search-icon" aria-hidden="true">🔍</span>
+        <input type="search" id="searchInput" placeholder="Település keresése (ékezet nélkül is)…" autocomplete="off">
+      </div>
+      <div class="chips" id="filterChips"></div>
+      <div class="result-count" id="resultCount"></div>
+    </div>
+
+    <div class="alpha-nav" id="alphaNav" aria-label="ABC navigáció"></div>
+
+    <div class="table-wrap">
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th data-sort="name">Település <span class="sort-arrow" id="sort-name"></span></th>
+              <th data-sort="status">Minősítés <span class="sort-arrow" id="sort-status"></span></th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+      <div class="pagination" id="pagination"></div>
+    </div>
+  </div>
+</main>
+
+<div class="modal-overlay" id="modalOverlay" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal">
+    <div class="modal-header" id="modalHeader"></div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<footer>
+  <p>Az adatok forrása: <a href="https://ugyvitel.nngyk.gov.hu/kornyezetegeszsegugy/vizminosegIvoviz" target="_blank" rel="noopener noreferrer">NNGYK &mdash; Magyarországi települések ivóvízminősége (HUMVI)</a></p>
+  <p class="footer-note">Az ivóvíz minőségére vonatkozó követelményeket az 5/2023. (I. 12.) Kormányrendelet tartalmazza.</p>
+</footer>
+
+<script src="/ivoviz/ivoviz.js" defer></script>
+</body>
+</html>
