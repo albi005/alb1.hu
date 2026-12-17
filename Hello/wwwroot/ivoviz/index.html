@@ -3,100 +3,134 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Magyarországi települések ivóvízminősége — alb1.hu</title>
-<meta name="description" content="Magyarországi települések ivóvízminőségi adatai az NNGYK (HUMVI) adatbázisa alapján.">
+<title>Magyarországi ivóvízminőség — alb1.hu</title>
+<meta name="description" content="Magyarországi települések ivóvízminőségi térképe és mérési adatai (2019–2025) az NNGYK HUMVI adatbázisa alapján.">
 <link rel="icon" href="/favicon.ico">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/ivoviz/ivoviz.css">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/ivoviz/ivoviz.css?v=3">
 </head>
 <body>
-<header class="header">
-  <div class="container header-inner">
-    <div class="header-title">
-      <div class="breadcrumb"><a href="/">alb1.hu</a> <span>/</span> <span>ivoviz</span></div>
-      <h1>Magyarországi települések ivóvízminősége</h1>
-      <div class="subtitle" id="headerSubtitle">Forrás: Országos ivóvízminőségi adatbázis (HUMVI) &mdash; NNGYK</div>
-    </div>
-    <div class="header-actions">
-      <label class="year-select-wrap" for="yearSelect">
-        <span class="year-label">Év</span>
-        <select id="yearSelect" class="year-select" disabled>
-          <option>Betöltés…</option>
+<div class="app-shell" id="appShell">
+  <aside class="rail" id="rail" aria-label="Települések és mérési adatok">
+    <header class="rail-header">
+      <div class="brand">
+        <a class="brand-home" href="/">alb1.hu</a>
+        <span class="brand-sep" aria-hidden="true">/</span>
+        <h1 class="brand-title">Ivóvíz</h1>
+      </div>
+      <div class="header-controls">
+        <select id="yearSelect" class="year-select" aria-label="Év kiválasztása" disabled>
+          <option>…</option>
         </select>
-      </label>
-      <button type="button" class="theme-btn" id="themeBtn" aria-label="Téma váltása">
-        <span id="themeIcon">🌙</span> <span id="themeText">Sötét mód</span>
+        <button type="button" class="icon-btn" id="themeBtn" aria-label="Téma váltása" title="Világos / sötét mód">
+          <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+          </svg>
+          <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div id="errorBanner" class="error-banner" role="alert" hidden></div>
+
+    <!-- LIST / BROWSE VIEW -->
+    <section class="panel-view" id="listView">
+      <div class="search-section">
+        <div class="search-box">
+          <svg class="search-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"/>
+            <path d="m21 21-4.3-4.3"/>
+          </svg>
+          <input type="text" id="searchInput" placeholder="Település keresése…" autocomplete="off" spellcheck="false" aria-label="Település keresése">
+          <button type="button" class="clear-btn" id="clearSearchBtn" aria-label="Keresés törlése" hidden>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+          <kbd class="search-kbd" id="searchKbd">/</kbd>
+        </div>
+
+        <div class="dist-bar" id="distBar" role="img" aria-label="Országos megoszlás"></div>
+        <div class="filter-pills" id="filterPills" role="group" aria-label="Szűrés minősítés szerint"></div>
+      </div>
+
+      <div class="list-toolbar">
+        <span class="list-count" id="listCount">Betöltés…</span>
+        <button type="button" class="sort-btn" id="sortToggleBtn" title="Rendezés váltása">A–Z</button>
+      </div>
+
+      <div class="list-scroll" id="listScroll" role="listbox" aria-label="Települések listája">
+        <div class="state-placeholder" id="listLoader">
+          <span class="loader-ring"></span>
+          <span>Adatok betöltése…</span>
+        </div>
+        <div id="settlementList"></div>
+      </div>
+
+      <footer class="rail-footer">
+        <a href="https://ugyvitel.nngyk.gov.hu/kornyezetegeszsegugy/vizminosegIvoviz" target="_blank" rel="noopener noreferrer">NNGYK (HUMVI)</a>
+        <span>·</span>
+        <span>5/2023. (I. 12.) Korm. rendelet</span>
+      </footer>
+    </section>
+
+    <!-- DETAIL / REPORT VIEW -->
+    <section class="panel-view detail-view" id="detailView" hidden>
+      <div class="detail-topbar">
+        <button type="button" class="back-btn" id="backBtn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6"/>
+          </svg>
+          <span>Települések</span>
+        </button>
+        <a class="coords-link" id="detailCoords" target="_blank" rel="noopener noreferrer" hidden></a>
+      </div>
+
+      <div class="detail-scroll" id="detailScroll">
+        <div class="detail-head" id="detailHead"></div>
+        <div class="history-strip-wrap" id="historyStripWrap"></div>
+        <div class="detail-content" id="detailContent"></div>
+      </div>
+
+      <footer class="rail-footer">
+        <a href="https://ugyvitel.nngyk.gov.hu/kornyezetegeszsegugy/vizminosegIvoviz" target="_blank" rel="noopener noreferrer">NNGYK (HUMVI)</a>
+        <span>·</span>
+        <span>5/2023. (I. 12.) Korm. rendelet</span>
+      </footer>
+    </section>
+  </aside>
+
+  <main class="map-stage" id="mapStage" aria-label="Magyarország ivóvízminőségi térképe">
+    <canvas class="map-canvas" id="mapCanvas"></canvas>
+
+    <div class="map-tooltip" id="mapTooltip" hidden></div>
+
+    <div class="map-controls" role="group" aria-label="Térkép vezérlők">
+      <button type="button" class="map-btn" id="zoomInBtn" title="Nagyítás" aria-label="Nagyítás">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <button type="button" class="map-btn" id="zoomOutBtn" title="Kicsinyítés" aria-label="Kicsinyítés">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg>
+      </button>
+      <div class="map-ctrl-divider"></div>
+      <button type="button" class="map-btn" id="resetViewBtn" title="Teljes Magyarország" aria-label="Teljes Magyarország">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+      </button>
+      <button type="button" class="map-btn" id="locateBtn" title="Legközelebbi település (GPS)" aria-label="Legközelebbi település">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
       </button>
     </div>
-  </div>
-</header>
 
-<main class="container">
-  <div id="errorBanner" class="error-banner" role="alert" hidden></div>
-  <div id="loadingState" class="page-loader" role="status">
-    <div class="spinner"></div>
-    <span>Ivóvízminőségi adatok betöltése…</span>
-  </div>
-
-  <div id="appContent" hidden>
-    <div class="stats" id="statsContainer"></div>
-
-    <div class="chart-section">
-      <div class="chart-card">
-        <h3>Megoszlás</h3>
-        <div id="barChart" class="bar-chart"></div>
-      </div>
-      <div class="chart-card">
-        <h3>Összesítés</h3>
-        <div class="pie-wrap">
-          <div class="pie" id="pieChart"></div>
-          <div class="pie-legend" id="pieLegend"></div>
-        </div>
-      </div>
+    <div class="map-attribution">
+      Basemap: <a href="https://www.esri.com/" target="_blank" rel="noopener noreferrer">Esri</a>
+      · Adatok: <a href="https://ugyvitel.nngyk.gov.hu/kornyezetegeszsegugy/vizminosegIvoviz" target="_blank" rel="noopener noreferrer">NNGYK</a>
     </div>
-
-    <div class="controls">
-      <div class="search-wrap">
-        <span class="search-icon" aria-hidden="true">🔍</span>
-        <input type="search" id="searchInput" placeholder="Település keresése (ékezet nélkül is)…" autocomplete="off">
-      </div>
-      <div class="chips" id="filterChips"></div>
-      <div class="result-count" id="resultCount"></div>
-    </div>
-
-    <div class="alpha-nav" id="alphaNav" aria-label="ABC navigáció"></div>
-
-    <div class="table-wrap">
-      <div class="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th data-sort="name">Település <span class="sort-arrow" id="sort-name"></span></th>
-              <th data-sort="status">Minősítés <span class="sort-arrow" id="sort-status"></span></th>
-            </tr>
-          </thead>
-          <tbody id="tableBody"></tbody>
-        </table>
-      </div>
-      <div class="pagination" id="pagination"></div>
-    </div>
-  </div>
-</main>
-
-<div class="modal-overlay" id="modalOverlay" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-  <div class="modal">
-    <div class="modal-header" id="modalHeader"></div>
-    <div class="modal-body" id="modalBody"></div>
-  </div>
+  </main>
 </div>
 
-<footer>
-  <p>Az adatok forrása: <a href="https://ugyvitel.nngyk.gov.hu/kornyezetegeszsegugy/vizminosegIvoviz" target="_blank" rel="noopener noreferrer">NNGYK &mdash; Magyarországi települések ivóvízminősége (HUMVI)</a></p>
-  <p class="footer-note">Az ivóvíz minőségére vonatkozó követelményeket az 5/2023. (I. 12.) Kormányrendelet tartalmazza.</p>
-</footer>
-
-<script src="/ivoviz/ivoviz.js" defer></script>
+<script src="/ivoviz/ivoviz.js?v=3" defer></script>
 </body>
 </html>

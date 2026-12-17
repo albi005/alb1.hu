@@ -12,27 +12,75 @@ public sealed partial class IvovizService : IDisposable
     private const string ApiBase = "https://ugyvitel.nngyk.gov.hu/kornyezetegeszsegugy/api/projections/";
     private static readonly TimeSpan YearsCacheTtl = TimeSpan.FromHours(6);
     private static readonly TimeSpan SummaryCacheTtl = TimeSpan.FromHours(6);
+    private static readonly TimeSpan PlacesCacheTtl = TimeSpan.FromHours(24);
     private static readonly TimeSpan ParametersCacheTtl = TimeSpan.FromHours(24);
     private static readonly TimeSpan DetailCacheTtl = TimeSpan.FromHours(12);
 
     private static readonly Dictionary<string, (string ShortLabel, string Color)> CategoryStyleMap = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["megfelelo"] = ("Megfelelő", "#10b981"),
-        ["kifogasolt"] = ("Enyhe eltérés", "#f59e0b"),
-        ["eseti-elteres"] = ("Eseti eltérés", "#f97316"),
-        ["nem-ihato"] = ("Nem iható", "#ef4444"),
+        ["megfelelo"] = ("Megfelelő", "#16875a"),
+        ["kifogasolt"] = ("Enyhe eltérés", "#c78500"),
+        ["eseti-elteres"] = ("Eseti eltérés", "#d95b16"),
+        ["nem-ihato"] = ("Nem iható", "#c62828"),
+    };
+
+    private static readonly HashSet<string> MicroParameterIds = new(StringComparer.Ordinal)
+    {
+        "parameter-11935810f5af6fb2", // E. coli
+        "parameter-4938253c8a2a00b6", // Enterococcusok
+        "parameter-3a686e691b6edf79", // Coliform baktériumok
+        "parameter-da7f58109e543e5a", // Clostridium perfringens
+        "parameter-f7b385d9efc80139", // Pseudomonas aeruginosa
+        "parameter-cca10f20216f08e7", // Telepszám 22°C
+        "parameter-3784842004463c65", // Telepszám 37°C
+        "parameter-0aff52e1a24a65a7", // Mikroszkópos biológiai paraméterek
+        "parameter-fbb754b5a9199545", // Mikroszkópos biológiai vizsgálatok
+    };
+
+    private static readonly HashSet<string> ChemicalParameterIds = new(StringComparer.Ordinal)
+    {
+        "parameter-850b3afecedf9114", // 1,2-diklór-etán
+        "parameter-691a429d5d8e6a21", // Antimon
+        "parameter-1691211e17efae8a", // Arzén
+        "parameter-eba1a8bda80ce54b", // Benzo(a)pirén
+        "parameter-33aa30219444ecb6", // Benzol
+        "parameter-84ca58a663707511", // Bromát
+        "parameter-82976fde21da2b61", // Bór
+        "parameter-a4e3e9fdfad9d06b", // Cianid
+        "parameter-2f6ef90892b4700e", // Cisz-1,2-diklór-etilén
+        "parameter-f4dfa5c9530df5cf", // Fluorid
+        "parameter-c7ca2e57dffffb3e", // Higany
+        "parameter-d024287b04613901", // Indikatív dózis
+        "parameter-5a5fd647912e03ff", // Kadmium
+        "parameter-0254e8a7ab152236", // Klorit
+        "1",                          // Klorát
+        "parameter-bd1897fee0d5146b", // Króm
+        "parameter-545c8169559cad70", // Nikkel
+        "parameter-d67e0670e3393e5b", // Nitrit
+        "parameter-20c864634160c990", // Nitrit - vízmű kimenő
+        "parameter-c31740a81506e18f", // Nitrát
+        "parameter-0e6fe38778eaf545", // Policiklusos aromás szénhidrogének
+        "parameter-25b316f731cc0715", // Radon
+        "parameter-418e10b8b230ddbc", // Réz
+        "parameter-91f0c66fd3fdb357", // Szelén
+        "parameter-f6ec26679aa880af", // Tetraklór-etilén + Triklór etilén
+        "parameter-6f58f17dd866af4f", // Trícium
+        "parameter-aa1b2c6c02d48b2c", // Ólom
+        "parameter-e456cc121042065f", // Összes indikatív dózis
+        "parameter-e6a3c19031e81b06", // Összes peszticid
+        "parameter-f6d6cfdb1660d837", // Összes trihalo-metán
     };
 
     private static readonly CultureInfo HungarianCulture = CultureInfo.GetCultureInfo("hu-HU");
 
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<IvovizService> _logger;
-    private readonly MemoryCache _cache = new(new MemoryCacheOptions { SizeLimit = 600 });
+    private readonly MemoryCache _cache = new(new MemoryCacheOptions { SizeLimit = 650 });
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new(StringComparer.Ordinal);
 
-    // Stale fallbacks in case NNGYK is temporarily unreachable after cache expiry
     private volatile IReadOnlyList<int>? _staleYears;
     private volatile IReadOnlyDictionary<string, ParameterCatalogEntry>? _staleParameters;
+    private volatile IReadOnlyDictionary<string, PlaceCoord>? _stalePlaces;
     private readonly ConcurrentDictionary<int, IvovizSummaryResponse> _staleSummaries = new();
 
     public IvovizService(IHttpClientFactory httpClientFactory, ILogger<IvovizService> logger)
@@ -118,10 +166,12 @@ public sealed partial class IvovizService : IDisposable
                 var filter = Uri.EscapeDataString($"{{\"ev\":{year}}}");
                 var settlementsTask = FetchJsonAsync($"IvovizEvesAdatPublic?limit=5000&filter={filter}", ct);
                 var categoriesTask = FetchJsonAsync($"IvovizEvKategoriaPublic?limit=50&filter={filter}", ct);
-                await Task.WhenAll(settlementsTask, categoriesTask);
+                var placesTask = GetPlaceCoordsAsync(ct);
+                await Task.WhenAll(settlementsTask, categoriesTask, placesTask);
 
                 using var settlementsDoc = settlementsTask.Result;
                 using var categoriesDoc = categoriesTask.Result;
+                var places = placesTask.Result;
 
                 var settlements = new List<IvovizSettlementDto>(3500);
                 var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -138,8 +188,18 @@ public sealed partial class IvovizService : IDisposable
                         if (string.IsNullOrEmpty(placeName))
                             continue;
 
+                        var resolvedPlaceId = placeId ?? id;
+                        PlaceCoord? coord = null;
+                        places.TryGetValue(resolvedPlaceId, out coord);
+
                         var categoryCode = ExtractStringOrValue(el, "kategoriaKod") ?? "unknown";
-                        settlements.Add(new IvovizSettlementDto(id, placeId ?? id, placeName, categoryCode));
+                        settlements.Add(new IvovizSettlementDto(
+                            id,
+                            resolvedPlaceId,
+                            placeName,
+                            categoryCode,
+                            coord?.Lat,
+                            coord?.Lng));
                         counts[categoryCode] = counts.GetValueOrDefault(categoryCode) + 1;
                     }
                 }
@@ -186,19 +246,24 @@ public sealed partial class IvovizService : IDisposable
                 return cached;
 
             var parametersTask = GetParametersCatalogAsync(ct);
+            var placesTask = GetPlaceCoordsAsync(ct);
             using var detailDoc = await FetchJsonOrNullAsync($"IvovizEvesAdatReszletPublic/{Uri.EscapeDataString(id)}", ct);
             if (detailDoc is null || detailDoc.RootElement.ValueKind != JsonValueKind.Object)
                 return null;
 
-            var parameters = await parametersTask;
+            await Task.WhenAll(parametersTask, placesTask);
+            var parameters = parametersTask.Result;
+            var places = placesTask.Result;
             var root = detailDoc.RootElement;
 
             var resolvedId = GetStringProp(root, "id") ?? GetStringProp(root, "_id") ?? id;
             var (placeId, placeName) = ExtractPlace(root);
+            var resolvedPlaceId = placeId ?? resolvedId;
+            places.TryGetValue(resolvedPlaceId, out var coord);
+
             var year = TryGetInt(root, "ev", out var parsedYear) ? parsedYear : 0;
             var categoryCode = ExtractStringOrValue(root, "kategoriaKod") ?? "unknown";
 
-            // Resolve category metadata from cached summary if possible
             string categoryLabel = categoryCode;
             string shortLabel = CategoryStyleMap.TryGetValue(categoryCode, out var style) ? style.ShortLabel : categoryCode;
             string color = CategoryStyleMap.TryGetValue(categoryCode, out var colorStyle) ? colorStyle.Color : "#6b7280";
@@ -233,13 +298,17 @@ public sealed partial class IvovizService : IDisposable
                         parameters.TryGetValue(paramId, out catalogEntry);
 
                     var displayName = catalogEntry?.Name ?? importName ?? paramId ?? "Ismeretlen paraméter";
-                    var unit = catalogEntry?.Unit;
+                    var unit = string.IsNullOrWhiteSpace(catalogEntry?.Unit) || catalogEntry.Unit == "-"
+                        ? null
+                        : catalogEntry.Unit;
                     var description = catalogEntry?.Description;
 
                     var order = TryGetInt(item, "sorrend", out var ord) ? ord : 9999;
                     var samples = TryGetInt(item, "darabszam", out var smp) ? smp : 0;
                     int? violations = TryGetInt(item, "kifogasszam", out var vio) ? vio : null;
                     double? compliance = TryGetDouble(item, "megfelelosegiSzazalek", out var cmp) ? cmp : null;
+                    double? medianNum = TryGetDouble(item, "median", out var medN) ? medN : null;
+                    double? maxNum = TryGetDouble(item, "maximum", out var maxN) ? maxN : null;
                     var median = GetFormattedValue(item, "median");
                     var maximum = GetFormattedValue(item, "maximum");
 
@@ -251,12 +320,15 @@ public sealed partial class IvovizService : IDisposable
                         displayName,
                         unit,
                         description,
+                        ClassifyParameterGroup(paramId, displayName),
                         order,
                         samples,
                         violations,
                         compliance,
                         median,
                         maximum,
+                        medianNum,
+                        maxNum,
                         hasViolation));
                 }
             }
@@ -265,9 +337,11 @@ public sealed partial class IvovizService : IDisposable
 
             var detail = new IvovizDetailResponse(
                 resolvedId,
-                placeId ?? resolvedId,
+                resolvedPlaceId,
                 placeName ?? "Ismeretlen település",
                 year,
+                coord?.Lat,
+                coord?.Lng,
                 categoryCode,
                 categoryLabel,
                 shortLabel,
@@ -300,6 +374,112 @@ public sealed partial class IvovizService : IDisposable
             return null;
 
         return await GetDetailByIdAsync(match.Id, ct);
+    }
+
+    public async Task<IvovizHistoryResponse> GetPlaceHistoryAsync(string placeId, CancellationToken ct = default)
+    {
+        var years = await GetAvailableYearsAsync(ct);
+        var tasks = years.Select(async y =>
+        {
+            try
+            {
+                var summary = await GetSummaryAsync(y, ct);
+                var match = summary.Settlements.FirstOrDefault(s => string.Equals(s.PlaceId, placeId, StringComparison.OrdinalIgnoreCase));
+                if (match is null)
+                    return null;
+                var cat = summary.Categories.FirstOrDefault(c => string.Equals(c.Code, match.CategoryCode, StringComparison.OrdinalIgnoreCase));
+                var (shortLabel, color) = cat is not null
+                    ? (cat.ShortLabel, cat.Color)
+                    : CategoryStyleMap.TryGetValue(match.CategoryCode, out var style)
+                        ? style
+                        : (match.CategoryCode, "#6b7280");
+                return new IvovizHistoryEntryDto(y, match.Id, match.CategoryCode, shortLabel, color);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Skipping year {Year} in history for place {PlaceId}", y, placeId);
+                return null;
+            }
+        });
+
+        var entries = (await Task.WhenAll(tasks))
+            .Where(e => e is not null)
+            .Select(e => e!)
+            .OrderBy(e => e.Year)
+            .ToArray();
+
+        return new IvovizHistoryResponse(placeId, entries);
+    }
+
+    private static string ClassifyParameterGroup(string? paramId, string name)
+    {
+        if (!string.IsNullOrEmpty(paramId))
+        {
+            if (MicroParameterIds.Contains(paramId)) return "micro";
+            if (ChemicalParameterIds.Contains(paramId)) return "chemical";
+        }
+
+        var lower = name.ToLowerInvariant();
+        if (lower.Contains("coli") || lower.Contains("baktér") || lower.Contains("enterococc")
+            || lower.Contains("telepszám") || lower.Contains("clostridium") || lower.Contains("pseudomonas")
+            || lower.Contains("mikroszkóp"))
+            return "micro";
+
+        return "indicator";
+    }
+
+    private async Task<IReadOnlyDictionary<string, PlaceCoord>> GetPlaceCoordsAsync(CancellationToken ct)
+    {
+        const string cacheKey = "places";
+        if (_cache.TryGetValue<IReadOnlyDictionary<string, PlaceCoord>>(cacheKey, out var cached) && cached is not null)
+            return cached;
+
+        var gate = _locks.GetOrAdd(cacheKey, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            if (_cache.TryGetValue<IReadOnlyDictionary<string, PlaceCoord>>(cacheKey, out cached) && cached is not null)
+                return cached;
+
+            try
+            {
+                using var doc = await FetchJsonAsync("IvovizEllatasiHelyPublic?limit=5000", ct);
+                var dict = new Dictionary<string, PlaceCoord>(3600, StringComparer.Ordinal);
+                if (doc.RootElement.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var el in doc.RootElement.EnumerateArray())
+                    {
+                        var id = GetStringProp(el, "id") ?? GetStringProp(el, "_id");
+                        if (string.IsNullOrEmpty(id))
+                            continue;
+                        if (TryGetDouble(el, "szelesseg", out var lat) && TryGetDouble(el, "hosszusag", out var lng))
+                            dict[id] = new PlaceCoord(lat, lng);
+                    }
+                }
+
+                _stalePlaces = dict;
+                _cache.Set(cacheKey, dict, new MemoryCacheEntryOptions
+                {
+                    AbsoluteExpirationRelativeToNow = PlacesCacheTtl,
+                    Size = 8,
+                });
+                return dict;
+            }
+            catch (Exception ex) when (_stalePlaces is not null)
+            {
+                _logger.LogWarning(ex, "Failed to refresh NNGYK places; serving stale cache.");
+                return _stalePlaces;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to load NNGYK places; continuing without coordinates.");
+                return new Dictionary<string, PlaceCoord>();
+            }
+        }
+        finally
+        {
+            gate.Release();
+        }
     }
 
     private async Task<IReadOnlyDictionary<string, ParameterCatalogEntry>> GetParametersCatalogAsync(CancellationToken ct)
@@ -386,7 +566,6 @@ public sealed partial class IvovizService : IDisposable
             }
         }
 
-        // Ensure any category present in settlements appears even if missing from category metadata
         foreach (var (code, count) in counts)
         {
             if (seen.Contains(code))

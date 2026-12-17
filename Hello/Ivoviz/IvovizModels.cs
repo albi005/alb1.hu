@@ -18,13 +18,17 @@ public sealed record IvovizSettlementDto(
     string Id,
     string PlaceId,
     string Name,
-    string CategoryCode);
+    string CategoryCode,
+    double? Lat,
+    double? Lng);
 
 public sealed record IvovizDetailResponse(
     string Id,
     string PlaceId,
     string Name,
     int Year,
+    double? Lat,
+    double? Lng,
     string CategoryCode,
     string CategoryLabel,
     string ShortLabel,
@@ -36,16 +40,34 @@ public sealed record IvovizParameterResultDto(
     string Name,
     string? Unit,
     string? Description,
+    string Group,
     int Order,
     int Samples,
     int? Violations,
     double? CompliancePercent,
     string? Median,
     string? Maximum,
+    double? MedianValue,
+    double? MaximumValue,
     bool HasViolation);
+
+public sealed record IvovizHistoryResponse(
+    string PlaceId,
+    IReadOnlyList<IvovizHistoryEntryDto> History);
+
+public sealed record IvovizHistoryEntryDto(
+    int Year,
+    string Id,
+    string CategoryCode,
+    string ShortLabel,
+    string Color);
 
 internal sealed record ParameterCatalogEntry(
     string Id,
     string Name,
     string? Unit,
     string? Description);
+
+internal sealed record PlaceCoord(
+    double Lat,
+    double Lng);

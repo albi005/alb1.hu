@@ -18,13 +18,12 @@ public static class IvovizEndpoints
 
     public static WebApplication MapIvovizEndpoints(this WebApplication app)
     {
-        static IResult ServeIndex(IWebHostEnvironment env)
+        app.MapGet("/ivoviz", (IWebHostEnvironment env, HttpContext ctx) =>
         {
+            ctx.Response.Headers[HeaderNames.CacheControl] = "no-cache";
             var path = Path.Combine(env.WebRootPath, "ivoviz", "index.html");
             return Results.File(path, "text/html; charset=utf-8");
-        }
-
-        app.MapGet("/ivoviz", ServeIndex);
+        });
 
         var api = app.MapGroup("/api/ivoviz");
 
@@ -86,6 +85,26 @@ public static class IvovizEndpoints
             {
                 return Results.Problem(
                     title: "Nem sikerült betölteni a település részletes adatait.",
+                    detail: ex.Message,
+                    statusCode: StatusCodes.Status502BadGateway);
+            }
+        });
+
+        api.MapGet("/history/{placeId}", async (string placeId, IvovizService service, HttpContext ctx, CancellationToken ct) =>
+        {
+            if (!IvovizService.IsValidId(placeId))
+                return Results.BadRequest(new { error = "Érvénytelen település-azonosító." });
+
+            try
+            {
+                var history = await service.GetPlaceHistoryAsync(placeId, ct);
+                ctx.Response.Headers[HeaderNames.CacheControl] = "public, max-age=3600";
+                return Results.Ok(history);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return Results.Problem(
+                    title: "Nem sikerült betölteni a település történetét.",
                     detail: ex.Message,
                     statusCode: StatusCodes.Status502BadGateway);
             }
